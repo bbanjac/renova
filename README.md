@@ -1,179 +1,99 @@
-# RENOVA Objektservice – Next.js frontend
+# RENOVA Objektservice – Website
 
-1:1 prebačen statični sajt (`../index.html`, `../assets/…`) u Next.js 16 (App Router, TypeScript).
-Isti HTML, isti CSS, iste slike i fontovi, iste URL adrese (sa `/` na kraju).
+Website for RENOVA Objektservice, built with Next.js 16 (App Router, TypeScript).
 
-## Pokretanje
+## Local development
 
 ```bash
 npm install
-cp .env.example .env.local   # upisati Gmail SMTP podatke
+cp .env.example .env.local   # fill in the SMTP details
 npm run dev                  # http://localhost:3000
 ```
 
-Produkcija: `npm run build` pa `npm run start` (Node server, npr. iza nginx-a sa HTTPS-om).
-Statički export nije moguć jer kontakt forma šalje mejl sa servera.
+Other scripts: `npm run build`, `npm run start`, `npm run lint`.
 
-## Kontakt forma (Gmail SMTP)
+## Environment variables
 
-Forma šalje `POST` na `app/api/kontakt/route.ts` (zamena za `kontakt/senden.php`, ista logika:
-honeypot, provera polja, isti tekst mejla, preusmerenje na `/danke/` ili `/kontakt/?fehler=1`).
-
-U `.env.local`:
-
-| Promenljiva | Vrednost |
+| Variable | Description |
 | --- | --- |
-| `SMTP_USER` | Gmail adresa koja šalje |
-| `SMTP_PASS` | Gmail **App Password** (16 znakova; Google nalog → Security → 2-Step Verification → App passwords) – obična lozinka ne radi |
-| `MAIL_TO` | primalac upita (podrazumevano `office@renova-objektservice.at`) |
-| `MAIL_FROM` | opciono; kod Gmaila samo ista adresa ili potvrđeni alias |
+| `SMTP_HOST` | SMTP server, e.g. `smtp.gmail.com` or `smtp.resend.com` |
+| `SMTP_PORT` | usually `465` |
+| `SMTP_USER` | Gmail address, or `resend` for Resend |
+| `SMTP_PASS` | Gmail **App Password** (Google account → Security → 2-Step Verification → App passwords) or the Resend API key |
+| `MAIL_TO` | recipient of inquiries (default `office@renova-objektservice.at`) |
+| `MAIL_FROM` | optional sender; with Gmail the same address or a verified alias, with Resend an address on a verified domain (required) |
 
-`Reply-To` je e-mail adresa kupca, pa „Odgovori“ ide direktno njemu.
+The privacy policy (Datenschutz 5.1 and 7) names Resend when `SMTP_HOST` contains `resend`, and
+Google (Gmail) otherwise. The text is generated at build time, so redeploy after changing `SMTP_HOST`.
 
-Datenschutzerklärung (preuzeta sa renova-objektservice.at, odeljak 5.1) kaže da forma šalje preko
-**Resend**-a. Za to nije potreban novi kod, samo drugačiji `.env.local` (primer u `.env.example`):
-`SMTP_HOST=smtp.resend.com`, `SMTP_USER=resend`, `SMTP_PASS=` Resend API ključ i `MAIL_FROM=` adresa
-na domenu verifikovanom u Resend-u. Datenschutz (5.1 i 7) se sam prilagođava: ako `SMTP_HOST` sadrži
-`resend`, piše Resend; inače piše Google (Gmail). Tekst se pravi pri buildu, pa posle promene
-`SMTP_HOST` na Vercelu treba uraditi redeploy.
+## Deployment
 
-## Cookie banner, Google Analytics i Meta Pixel
+The site needs a Node.js server: the contact forms send email from API routes, so a static export is
+not possible.
 
-Banner i GA preuzeti sa renova-objektservice.at (isti tekst, isto ponašanje), u dizajnu ovog sajta.
-Meta Pixel je dodat (njihov sajt ga nema) i spreman je, ali je isključen dok se ne upiše ID.
+### Vercel (current setup)
 
-- **Google Analytics:** `GA4_ID` u `lib/site.ts` (`G-PD7SNF40S8`, ista kao na njihovom sajtu).
-- **Meta Pixel:** `META_PIXEL_ID` u `lib/site.ts` (Pixel ID iz Meta Events Managera, samo cifre).
-  Prazno = nema pixela, a banner i Datenschutz ne pominju Meta. Kad se upiše ID:
-  - banner dobija „Einstellungen“ sa dva izbora, Statistik (GA) i Marketing (Meta), ništa unapred
-    štiklirano;
-  - u Datenschutz se pojavljuju odeljak 4a i dopune u 2, 4 i 7. Taj tekst je nov, nije sa njihovog
-    sajta, pa ga pre uključivanja treba pravno proveriti i promeniti datum „Stand“.
-- Bez ijednog ID-ja nema bannera ni skripti. Skripte (`gtag.js`, `fbevents.js`) se učitavaju tek
-  posle pristanka za svoju svrhu. Izbor stoji 12 meseci u `localStorage` (`renova-consent`), a
-  „Ablehnen“ briše `_ga` odnosno `_fbp`/`_fbc` kolačiće.
-- **Skripte rade samo na pravom domenu:** produkcioni build na domenu iz `SITE_URL` (sa ili bez
-  www). U `npm run dev` i na Vercel preview adresama (`*.vercel.app`) se nikad ne učitavaju, da
-  probni klikovi ne završe u pravoj statistici. Banner i čuvanje izbora i tamo rade normalno.
-- „Cookie-Einstellungen“ u footeru i u Datenschutz (atribut `data-consent-open`) ponovo otvaraju
-  banner.
-- **Događaji** (samo uz pristanak): `phone_click` i `click_email` (Meta: `Contact`), `generate_lead`
-  (Meta: `Lead`, jednom na `/danke/` posle poslate forme). Prelaze između stranica GA i Meta beleže
-  sami (History API).
-- **Google Search Console:** verifikacioni kod sa njihovog sajta je u `GOOGLE_SITE_VERIFICATION`
-  (`lib/site.ts`).
-- Kod: `components/CookieBanner.tsx`, `lib/analytics.ts`.
+1. Import the GitHub repository in Vercel (framework preset: Next.js, default build settings).
+2. Under **Settings → Environment Variables**, add the variables above for Production (and Preview
+   if forms should work there).
+3. Under **Settings → Domains**, add `renova-objektservice.at` and `www.renova-objektservice.at`
+   and point DNS to Vercel as shown there.
+4. Every push to `main` deploys to production; other branches get preview URLs.
 
-## Für Partner (B2B)
+After changing environment variables, trigger a redeploy (**Deployments → Redeploy**).
 
-- Meni „Für Partner“ (dropdown kao „Leistungen“, mobilni meni, footer): Übersicht, Hausverwaltungen
-  (`/hausbetreuung/`), Immobilienmakler (`/makler/`), Unternehmen & Gewerbe (`/bueroreinigung/`),
-  Hotellerie & Gastronomie (`/hotelreinigung/`). Podaci u `lib/partner.ts`.
-- `/partner/`: pregled sa 4 kartice (stil foto-panela) i crvenom CTA trakom.
-- `/makler/`: hero, Vorteile, So funktioniert’s, Leistungen sa ikonama, Diskret bei Verlassenschaften,
-  Partnerprogramm, formular „Objekt melden“, FAQ (3 pitanja), kontakt blok; JSON-LD Service +
-  BreadcrumbList + FAQPage.
-- **Partnerprogramm je isključen** dok traje pravna provera: `PARTNERPROGRAMM = false` u `lib/site.ts`.
-  Sa `true` se pojavljuju crveni blok, „Sie erhalten Ihre Provision“ u koraku 3 i pitanje „Wann erhalte
-  ich die Provision?“ u FAQ (dok je isključen, na tom mestu je „Wie schnell besichtigen Sie das Objekt?“).
-- **Kontakt blok** (kraj `/makler/`): `ANSPRECHPARTNERIN` u `lib/site.ts`, „Melanie, Leiterin bei RENOVA“
-  kao na renova-objektservice.at, telefon firme i office e-mail. Direktan broj se upisuje tamo.
-- **Vorher/Nachher slika** u hero delu je placeholder dok ne stignu prave fotografije sa sopstvenih poslova: putanje se upisuju u `VORHER_NACHHER` u `app/makler/page.tsx`.
-- Formular „Objekt melden“ šalje na `app/api/objektmeldung/route.ts`: isti SMTP kao kontakt forma
-  (`lib/mail.ts`), predmet „Neue Objektmeldung (Makler)“, posle slanja `/danke/` (GA događaj
-  `generate_lead` sa `form_id: makler`). Obavezno: ime, Maklerbüro, telefon, e-mail, adresa/PLZ objekta,
-  Datenschutz. Opciono: Art des Objekts, Fläche, gewünschte Leistungen, Foto-/Wunschtermin,
-  Schlüsselübergabe, Nachricht. Server prihvata samo ponuđene vrednosti (lista u `lib/partner.ts`).
-- **QR kod sa flyera:** `https://renova-objektservice.at/makler/?quelle=flyer`. Forma šalje `quelle` kao
-  skriveno polje, pa u mejlu piše „Quelle: flyer“. Ništa se ne čuva u browseru; posle greške pri slanju
-  parametar ostaje u adresi.
-- Kartica „Für Immobilienmakler“ → `/makler/` stoji na `/hausbetreuung/`, `/endreinigung/` i
-  `/entruempelung/` (`maklerHinweis` u `lib/services.ts`).
+### Own server (Node + nginx)
 
-## Struktura
-
-```
-app/
-  layout.tsx            <html>, header, footer, efekti skrolovanja
-  globals.css           originalni style.css (putanje fontova → /assets/fonts/, redosled backdrop-filter,
-                        jedno pravilo .no-js za tekst „Über uns“ bez JavaScripta)
-  page.tsx              početna
-  bueroreinigung/ …     8 stranica usluga (sadržaj u lib/services.ts)
-  kontakt/ danke/ impressum/ datenschutz/ not-found.tsx
-  partner/ makler/      „Für Partner“ (B2B)
-  api/kontakt/route.ts  slanje mejla (kontakt forma)
-  api/objektmeldung/    slanje mejla („Objekt melden“ za makler)
-components/
-  Header.tsx            navigacija, dropdowni (Leistungen, Für Partner), mobilni meni
-  MaklerForm.tsx        forma „Objekt melden“ (formParts.tsx: zajedničko za obe forme)
-  SiteEffects.tsx       originalni main.js (scroll scene, tamne sekcije, brojači, reveal);
-                        kreće tek kad je stranica hidrirana – svaka stranica ima <PageReady />
-  smoothScroll.ts       gladak, slobodan skrol (Lenis) + listanje karusela usluga
-  CookieBanner.tsx      cookie banner za Google Analytics i Meta Pixel (+ generate_lead na /danke/)
-  HeroFrame.tsx         slajder na početnoj
-  ContactForm.tsx       forma (validacija, ?leistung=, ?fehler=1)
-  ServicePage.tsx       šablon stranice usluge
-lib/
-  services.ts           tekstovi svih 8 usluga
-  seo.ts, site.ts       meta tagovi, JSON-LD, kontakt podaci, GA4_ID, META_PIXEL_ID
-  analytics.ts          pristanak (localStorage), učitavanje gtag.js i fbevents.js, događaji
-  partner.ts            oblasti „Für Partner“ (meni, footer, kartice)
-  mail.ts               zajedničko za API rute formulara (provera polja, SMTP slanje)
-public/                 assets/img, assets/fonts, robots.txt, sitemap.xml
+```bash
+npm ci
+npm run build
+npm run start            # port 3000, use PORT=xxxx to change
 ```
 
-Standardni Next.js server (`next build` + `next start`), bez prepisivanja `.htaccess` pravila.
-`next.config.ts` ima samo `trailingSlash: true` (iste adrese kao original). Svaka nepostojeća
-adresa (stranica, slika, API, stari `…/index.html`) vraća status 404 sa stranicom iz
-`app/not-found.tsx`. HTTPS i eventualno www → bez www podešavaju se u nginx-u ispred aplikacije.
+Run it under a process manager (e.g. systemd or pm2) and put nginx in front of it for HTTPS and the
+www → non-www redirect. Environment variables go in `.env.local` or the process environment.
 
-`cacheComponents` je namerno isključen: sa njim Next čuva posećene stranice sakrivene u DOM-u
-i vraća njihovo stanje (otvoreni FAQ, uneti tekst u formi). Original pri svakom kliku učitava
-svežu stranicu, pa se tako ponaša i ova verzija.
+### After deploying
 
-Nova stranica mora na kraju da ima `<PageReady />` (iz `components/SiteEffects.tsx`), inače se
-efekti skrolovanja na njoj ne pokreću. Tako main.js logika menja DOM tek kad ga je React preuzeo
-(nema hydration grešaka).
+- Analytics and Meta Pixel scripts only load in a production build on the domain from `SITE_URL`
+  (`lib/site.ts`), never on `localhost` or `*.vercel.app`.
+- Send one test inquiry through each form (`/kontakt/` and `/makler/`) and confirm it arrives.
+- Submit `/sitemap.xml` in Google Search Console.
 
-## Skrolovanje
+## Configuration
 
-Skrol je slobodan, bez zaustavljanja na sekcijama. Točkić i touchpad klize glatko (biblioteka
-[Lenis](https://github.com/darkroomengineering/lenis), `components/smoothScroll.ts`), a telefon i
-tablet skroluju nativno. Animacije sekcija (hero slika, pills, karusel usluga, crveni krug) računa
-`SiteEffects.tsx` iz pozicije skrola, pa idu tempom kojim korisnik skroluje.
+All in `lib/site.ts`:
 
-- **Karusel usluga (Leistungen)** se pomera zajedno sa skrolom. Reaguje i na vodoravni potez na
-  touchpadu, Shift + točkić, vodoravni swipe na telefonu (sa zamahom) i strelice ← →. Vodoravni potez
-  ne izlazi iz sekcije. Tab do kartice van ekrana pomera karusel tako da je kartica cela vidljiva.
-- **Browser zadržava svoje:** tastatura (↓ ↑, Page Up/Down, Space), scrollbar, anchor linkovi,
-  Ctrl + točkić (zoom), skrol unutar polja forme i otvorenog mobilnog menija. Kod
-  `prefers-reduced-motion` Lenis ne zaglađuje, a animacije stoje u krajnjem stanju.
-- Brzina klizanja: `lerp` u `smoothScroll.ts` (veće = brže staje, 1 = bez zaglađivanja).
-- **Telefon i adresna traka:** visine i putanje scena računaju se od `100vh` (kutija `.stick`), ne
-  od `window.innerHeight`. Na telefonu se `innerHeight` menja kad se adresna traka uvuče ili izvuče,
-  što se dešava usred skrola, pa bi inače sadržaj poskočio (naročito na iPhoneu).
+- `SITE_URL` – canonical domain (also update `public/sitemap.xml` if it changes).
+- `GA4_ID`, `META_PIXEL_ID` – analytics; an empty Meta ID turns the pixel off and removes it from the
+  cookie banner and privacy policy.
+- `GOOGLE_SITE_VERIFICATION` – Search Console verification code.
+- `PARTNERPROGRAMM` – shows or hides the partner commission program on `/makler/`.
+- `ANSPRECHPARTNERIN` – contact person on `/makler/`.
 
-## Pre objavljivanja
+Before/after photos on `/makler/` are set in `VORHER_NACHHER` in `app/makler/page.tsx`.
 
-- Impressum i Datenschutz su preuzeti sa renova-objektservice.at (Stand 27.09. / 27.10.2026).
-  Otvoreno:
-  - Ispravljeno 29.11.2026 prema Firmenbuchu, GISA izvodu i Gewerbeanmeldungu (Hausbetreuung).
-  - Hosting (Datenschutz 3 i 7): Vercel.
-  - Slanje forme (Datenschutz 5.1 i 7): tekst prati `SMTP_HOST` (vidi gore).
-  - Impressum: još fale GISA-Zahl za Hausbetreuung i Fachgruppe u WKO.
-  - Pravno proveriti: Hausbetreuung pokriva samo „einfache Reinigungstätigkeiten“, a sajt nudi i
-    Grundreinigung, Hotel-/Gastroreinigung, Wohnungssanierung i Entrümpelung.
-  - Pravno proveriti u Datenschutz:
-    - AV ugovor sa Vercelom (3); važi samo ako sajt radi na Vercelu, inače promeniti hosting u 3 i 7.
-    - Odeljak 4a (Meta Pixel) je nov, nije sa njihovog sajta; proveriti pre uključivanja i promeniti „Stand“.
-    - Deo o formi „Objekt melden“ u 5.1 je nov; adresa objekta se tiče trećih lica (vlasnika).
-    - Odeljak 5.3 (automatsko razvrstavanje mejlova preko n8n, Anthropic, Resend): proveriti AV
-      ugovore sa n8n i Anthropic.
-    - Prenos u USA (Vercel, Anthropic) piše „DPF bzw. Standardvertragsklauseln“ jer DPF sertifikat
-      nije potvrđen.
-  - Fotografije su iz baza slika (dostavio klijent). Ako licenca traži navođenje autora (npr. Adobe
-    Stock, Unsplash+), dopisati ih u Bildnachweis u Impressumu.
-- Proveriti domen u `lib/site.ts` i `public/sitemap.xml`: ovde `https://renova-objektservice.at`,
-  njihov sajt koristi `https://www.renova-objektservice.at`.
-- Poslati jedan probni upit preko forme i proveriti prijem.
-# renova
+## Project structure
+
+```
+app/                    pages, API routes (api/kontakt, api/objektmeldung), globals.css
+components/             header, footer, forms, cookie banner, scroll effects
+lib/                    site settings, service texts, SEO, analytics, mail
+public/                 images, fonts, robots.txt, sitemap.xml
+```
+
+Every page must end with `<PageReady />` from `components/SiteEffects.tsx`, otherwise the scroll
+effects don't start on it.
+
+## Open items before going live
+
+- Impressum: GISA number for Hausbetreuung and the WKO Fachgruppe are still missing.
+- Legal check: Hausbetreuung only covers "einfache Reinigungstätigkeiten", but the site also offers
+  Grundreinigung, Hotel-/Gastroreinigung, Wohnungssanierung and Entrümpelung.
+- Legal check in Datenschutz:
+  - data processing agreement with Vercel (3, 7); change the provider if hosting moves;
+  - section 4a (Meta Pixel) before switching it on, then update the "Stand" date;
+  - the "Objekt melden" part of 5.1 (the property address concerns third parties);
+  - section 5.3: data processing agreements with n8n and Anthropic;
+  - the US transfer wording "DPF bzw. Standardvertragsklauseln".
+- Photo credits: if a stock license requires attribution, add it to the Bildnachweis in the Impressum.
